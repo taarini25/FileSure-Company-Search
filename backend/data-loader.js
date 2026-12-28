@@ -11,8 +11,8 @@ const NUMERIC_FIELDS = ['paid_up_capital_inr', 'duplicate_name_count', 'shared_c
 const BOOLEAN_FIELDS = [
   'has_old_name',
   'duplicate_name_flag',
-  'old_name_collision_flag',
-  'review_flag',
+  'old_name_is_current_name_of_another',
+  'old_name_shared_by_multiple',
   'shared_by_multiple_companies',
   'matches_other_current_name',
 ];
@@ -42,7 +42,6 @@ function loadDatabase() {
     totalCompanies: companies.length,
     withPreviousNames: previousByCIN.size,
     totalPreviousNameLinks: previousNames.length,
-    reviewFlaggedCount: companies.filter(c => c.review_flag).length,
     activeCount: companies.filter(c => c.status === 'Active').length,
     statusCounts: companies.reduce((acc, c) => {
       acc[c.status] = (acc[c.status] || 0) + 1;

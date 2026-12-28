@@ -89,11 +89,6 @@ export default function CompanyDetailsPage({ cin, onBack, onSelectCompany }) {
               >
                 {data.company.status}
               </span>
-              {data.company.review_flag && (
-                <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-3 py-0.5 text-xs font-medium text-slate-600">
-                  Registry review flag
-                </span>
-              )}
             </div>
 
             <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
@@ -109,7 +104,11 @@ export default function CompanyDetailsPage({ cin, onBack, onSelectCompany }) {
                 onClick={handleCopyCIN}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-[#1a3a5c] hover:text-[#1a3a5c] cursor-pointer"
               >
-                {copied ? <Check className="h-3.5 w-3.5 text-[#1a3a5c]" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied ? (
+                  <Check className="h-3.5 w-3.5 text-[#1a3a5c]" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
                 {copied ? 'Copied' : 'Copy CIN'}
               </button>
             </div>
@@ -120,7 +119,11 @@ export default function CompanyDetailsPage({ cin, onBack, onSelectCompany }) {
             {[
               { label: 'Status', value: data.company.status, icon: Building2 },
               { label: 'Registered State', value: data.company.state, icon: MapPin },
-              { label: 'Incorporated On', value: formatDate(data.company.incorporated), icon: Calendar },
+              {
+                label: 'Incorporated On',
+                value: formatDate(data.company.incorporated),
+                icon: Calendar,
+              },
               {
                 label: 'Paid-up Capital',
                 value: formatINR(data.company.paid_up_capital_inr),
@@ -173,9 +176,6 @@ export default function CompanyDetailsPage({ cin, onBack, onSelectCompany }) {
                       className="rounded-xl border border-slate-200 bg-slate-50/70 p-4"
                     >
                       <p className="text-sm font-semibold text-slate-900">{pn.old_name}</p>
-                      <p className="mt-1 font-mono text-xs text-slate-500">
-                        Normalized: {pn.old_name_normalized}
-                      </p>
 
                       {(pn.shared_by_multiple_companies || pn.matches_other_current_name) && (
                         <div className="mt-3 flex flex-col gap-1.5 border-t border-slate-200 pt-2.5 text-xs text-slate-600">
@@ -207,53 +207,6 @@ export default function CompanyDetailsPage({ cin, onBack, onSelectCompany }) {
                 })}
               </div>
             )}
-          </section>
-
-          {/* Registry Review & Search Index Metadata */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card">
-            <h2 className="text-base font-semibold text-slate-900">Search Index &amp; Data Notes</h2>
-            <dl className="mt-4 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
-              <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Normalized Name
-                </dt>
-                <dd className="mt-1 font-mono text-xs text-slate-700">
-                  {data.company.name_normalized}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Core Name
-                </dt>
-                <dd className="mt-1 font-mono text-xs text-slate-700">{data.company.name_core}</dd>
-              </div>
-              <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Compact Key
-                </dt>
-                <dd className="mt-1 break-all font-mono text-xs text-slate-700">
-                  {data.company.name_compact}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Duplicate Name Count
-                </dt>
-                <dd className="mt-1 font-mono text-xs text-slate-700">
-                  {data.company.duplicate_name_count}
-                </dd>
-              </div>
-              {data.company.review_notes && (
-                <div className="sm:col-span-2">
-                  <dt className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Review Notes
-                  </dt>
-                  <dd className="mt-1 font-mono text-xs text-slate-600">
-                    {data.company.review_notes}
-                  </dd>
-                </div>
-              )}
-            </dl>
           </section>
         </div>
       )}
