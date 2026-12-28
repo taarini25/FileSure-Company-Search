@@ -22,6 +22,7 @@ function parseLocation() {
   }
 
   if (path === '/search') {
+    const rawPage = Number(params.get('page'));
     return {
       page: 'search',
       cin: '',
@@ -29,6 +30,7 @@ function parseLocation() {
       field: params.get('match') || 'ALL',
       status: params.get('status') || 'ALL',
       state: params.get('state') || 'ALL',
+      resultPage: Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1,
     };
   }
 
@@ -39,15 +41,17 @@ function parseLocation() {
     field: 'ALL',
     status: 'ALL',
     state: 'ALL',
+    resultPage: 1,
   };
 }
 
-function buildSearchURL({ query, field, status, state }) {
+function buildSearchURL({ query, field, status, state, page = 1 }) {
   const params = new URLSearchParams();
   if (query) params.set('q', query);
   if (field && field !== 'ALL') params.set('match', field);
   if (status && status !== 'ALL') params.set('status', status);
   if (state && state !== 'ALL') params.set('state', state);
+  if (page && page > 1) params.set('page', String(page));
   const qs = params.toString();
   return qs ? `/search?${qs}` : '/search';
 }
@@ -89,8 +93,8 @@ export default function App() {
   }, []);
 
   const handleSearch = useCallback(
-    ({ query, field = 'ALL', status = 'ALL', state = 'ALL' }) => {
-      navigate(buildSearchURL({ query, field, status, state }));
+    ({ query, field = 'ALL', status = 'ALL', state = 'ALL', page = 1 }) => {
+      navigate(buildSearchURL({ query, field, status, state, page }));
     },
     [navigate]
   );
@@ -117,6 +121,7 @@ export default function App() {
           field={route.field}
           status={route.status}
           stateFilter={route.state}
+          page={route.resultPage}
           filters={filters}
           stats={stats}
           onUpdateParams={handleSearch}

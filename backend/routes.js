@@ -44,7 +44,7 @@ function handleApiRequest(req, res, url, db) {
     return true;
   }
 
-  // GET /api/search?q=...&status=ALL&state=ALL&match=ALL&limit=50
+  // GET /api/search?q=...&status=ALL&state=ALL&match=ALL&page=1&limit=25
   if (pathname === '/api/search') {
     const q = (searchParams.get('q') || '').trim();
     const status = searchParams.get('status') || 'ALL';
@@ -53,19 +53,31 @@ function handleApiRequest(req, res, url, db) {
     const rawLimit = Number(searchParams.get('limit'));
     const limit = Number.isFinite(rawLimit) && rawLimit > 0
       ? Math.min(rawLimit, config.MAX_LIMIT)
-      : config.DEFAULT_LIMIT;
+      : 25;
+    const rawPage = Number(searchParams.get('page'));
+    const requestedPage = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
 
     const start = performance.now();
-    const outcome = db.engine.search(q, { status, state, matchFilter, limit });
+    // Pass limit: 0 so the engine returns ALL matching results before paginating
+    const outcome = db.engine.search(q, { status, state, matchFilter, limit: 0 });
     const elapsedMs = Math.round((performance.now() - start) * 100) / 100;
+
+    const totalMatches = outcome.totalMatches;
+    const totalPages = Math.max(1, Math.ceil(totalMatches / limit));
+    const page = Math.min(requestedPage, totalPages);
+    const sliceStart = (page - 1) * limit;
+    const pageResults = outcome.results.slice(sliceStart, sliceStart + limit);
 
     sendJSON(res, 200, {
       query: outcome.query.raw,
       normalizedQuery: outcome.query.norm,
-      totalMatches: outcome.totalMatches,
-      returned: outcome.results.length,
+      totalMatches,
+      page,
+      limit,
+      totalPages,
+      returned: pageResults.length,
       elapsedMs,
-      results: outcome.results,
+      results: pageResults,
     });
     return true;
   }
@@ -98,11 +110,14 @@ function handleApiRequest(req, res, url, db) {
       return true;
     });
 
-    const start = (page - 1) * limit;
+    const totalPages = Math.max(1, Math.ceil(filtered.length / limit));
+    const safePage = Math.min(page, totalPages);
+    const start = (safePage - 1) * limit;
     sendJSON(res, 200, {
       total: filtered.length,
-      page,
+      page: safePage,
       limit,
+      totalPages,
       companies: filtered.slice(start, start + limit),
     });
     return true;

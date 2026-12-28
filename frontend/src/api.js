@@ -24,12 +24,13 @@ async function requestJSON(path) {
   return response.json();
 }
 
-export function searchCompanies({ query, match = 'ALL', status = 'ALL', state = 'ALL', limit = 50 }) {
+export function searchCompanies({ query, match = 'ALL', status = 'ALL', state = 'ALL', page = 1, limit = 25 }) {
   const params = new URLSearchParams({
     q: query,
     match,
     status,
     state,
+    page: String(page),
     limit: String(limit),
   });
   return requestJSON(`/search?${params.toString()}`);

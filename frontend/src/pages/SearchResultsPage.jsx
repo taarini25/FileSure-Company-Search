@@ -6,12 +6,16 @@ import SearchHeader from '../components/SearchHeader';
 import FilterSidebar from '../components/FilterSidebar';
 import ResultCard from '../components/ResultCard';
 import EmptyState from '../components/EmptyState';
+import Pagination from '../components/Pagination';
+
+const PAGE_SIZE = 25;
 
 export default function SearchResultsPage({
   query,
   field,
   status,
   stateFilter,
+  page = 1,
   filters,
   stats,
   onUpdateParams,
@@ -24,6 +28,7 @@ export default function SearchResultsPage({
   const [error, setError] = useState('');
   const [results, setResults] = useState([]);
   const [totalMatches, setTotalMatches] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [elapsedMs, setElapsedMs] = useState(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -48,13 +53,14 @@ export default function SearchResultsPage({
           match: field,
           status,
           state: stateFilter,
-          limit: 100,
+          page,
+          limit: PAGE_SIZE,
         })
       : listCompanies({
           status,
           state: stateFilter,
-          page: 1,
-          limit: 50,
+          page,
+          limit: PAGE_SIZE,
         });
 
     const start = performance.now();
@@ -63,12 +69,16 @@ export default function SearchResultsPage({
         if (!active) return;
         if (trimmed) {
           setResults(data.results || []);
-          setTotalMatches(data.totalMatches ?? (data.results ? data.results.length : 0));
+          const total = data.totalMatches ?? (data.results ? data.results.length : 0);
+          setTotalMatches(total);
+          setTotalPages(data.totalPages ?? Math.max(1, Math.ceil(total / PAGE_SIZE)));
           setElapsedMs(typeof data.elapsedMs === 'number' ? data.elapsedMs : performance.now() - start);
         } else {
           const browseResults = (data.companies || []).map((company) => ({ company }));
           setResults(browseResults);
-          setTotalMatches(data.total ?? browseResults.length);
+          const total = data.total ?? browseResults.length;
+          setTotalMatches(total);
+          setTotalPages(data.totalPages ?? Math.max(1, Math.ceil(total / PAGE_SIZE)));
           setElapsedMs(performance.now() - start);
         }
       })
@@ -77,6 +87,7 @@ export default function SearchResultsPage({
         setError(err.message || 'Unable to load search results.');
         setResults([]);
         setTotalMatches(0);
+        setTotalPages(1);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -85,7 +96,7 @@ export default function SearchResultsPage({
     return () => {
       active = false;
     };
-  }, [query, field, status, stateFilter]);
+  }, [query, field, status, stateFilter, page]);
 
   const handleSubmit = () => {
     const trimmed = draftQuery.trim();
@@ -333,12 +344,21 @@ export default function SearchResultsPage({
                   onSelect={onSelectCompany}
                 />
               ))}
-              {!query.trim() && totalMatches > results.length && (
-                <p className="pt-3 text-center text-xs text-slate-400">
-                  Showing first {results.length} of {totalMatches.toLocaleString('en-IN')} companies.
-                  Enter a query above to search across all records.
-                </p>
-              )}
+              <Pagination
+                page={page}
+                totalPages={totalPages}
+                totalItems={totalMatches}
+                pageSize={PAGE_SIZE}
+                onPageChange={(nextPage) =>
+                  onUpdateParams({
+                    query,
+                    field,
+                    status,
+                    state: stateFilter,
+                    page: nextPage,
+                  })
+                }
+              />
             </div>
           )}
         </div>
