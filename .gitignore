@@ -1,0 +1,20 @@
+# Environment variables
+.env
+.env.local
+
+# Dependencies & build output
+node_modules/
+dist/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Duplicate / legacy local copies (canonical source is database/raw/companies.csv)
+/data/
+/companies.csv
+
+# Coverage / temp
+coverage/
+tmp/

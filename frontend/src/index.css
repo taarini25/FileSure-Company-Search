@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy: #1a3a5c;
+  --color-navy-dark: #122b46;
+  --color-navy-soft: #eff6ff;
+  --color-navy-border: #dbeafe;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #ffffff;
+    color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: #eff6ff;
+    color: #122b46;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #1a3a5c;
+    outline-offset: 2px;
+  }
+}
+
+.shadow-card {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.shadow-elevated {
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+
+.shadow-search {
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.07);
+}
+
+/* Native select with clean single-arrow styling inside the unified search pill */
+.khoj-field-select {
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 0;
+  outline: none;
+}
+
+.khoj-field-select::-ms-expand {
+  display: none;
+}

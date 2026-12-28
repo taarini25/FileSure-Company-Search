@@ -1,0 +1,24 @@
+{
+  "name": "company-search-website",
+  "version": "1.0.0",
+  "description": "Fuzzy company search website and REST API for 600+ Indian corporate registry records, supporting spelling mistakes, swapped characters, spacing fixes, substrings, previous names, and partial CIN lookup.",
+  "main": "backend/server.js",
+  "scripts": {
+    "build": "npm --prefix frontend run build",
+    "start": "node backend/server.js",
+    "dev": "node --watch backend/server.js",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "clean:data": "node database/scripts/clean_data.js",
+    "test": "node tests/test_search.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "company-search",
+    "fuzzy-search",
+    "cin",
+    "damerau-levenshtein"
+  ],
+  "license": "ISC"
+}
