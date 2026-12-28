@@ -43,24 +43,26 @@ export default function HomePage({ stats, onSearch }) {
 
   return (
     <main className="flex-1">
-      {/* Hero & centered search */}
-      <section className="mx-auto max-w-[920px] px-4 pt-14 pb-12 text-center sm:px-6 sm:pt-20 sm:pb-16">
-        <span className="inline-flex items-center rounded-full border border-[#dbeafe] bg-[#eff6ff] px-3.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-[#1a3a5c]">
-          Corporate Registry
-        </span>
+      {/* Hero & full-container search */}
+      <section className="khoj-container pt-14 pb-12 sm:pt-20 sm:pb-16">
+        <div className="text-center">
+          <span className="inline-flex items-center rounded-full border border-[#dbeafe] bg-[#eff6ff] px-3.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-[#1a3a5c]">
+            Corporate Registry
+          </span>
 
-        <h1 className="mt-6 text-3xl font-bold tracking-tight text-slate-900 sm:text-5xl sm:leading-[1.12]">
-          Find the right company,
-          <br className="hidden sm:block" /> even with imperfect names.
-        </h1>
+          <h1 className="mt-6 text-3xl font-bold tracking-tight text-slate-900 sm:text-5xl sm:leading-[1.12]">
+            Find the right company,
+            <br className="hidden sm:block" /> even with imperfect names.
+          </h1>
 
-        <p className="mx-auto mt-4 max-w-2xl text-[15px] leading-relaxed text-slate-500 sm:text-base">
-          Khoj searches registered corporate records across spelling mistakes, swapped characters,
-          missing spaces, partial substrings, previous names, and CIN numbers.
-        </p>
+          <p className="mx-auto mt-4 max-w-2xl text-[15px] leading-relaxed text-slate-500 sm:text-base">
+            Khoj searches registered corporate records across spelling mistakes, swapped characters,
+            missing spaces, partial substrings, previous names, and CIN numbers.
+          </p>
+        </div>
 
-        {/* Prominent Centered Search Pill */}
-        <div className="mx-auto mt-10 max-w-[800px] text-left">
+        {/* Search Pill aligned flush to shared container edges */}
+        <div className="mt-10 w-full text-left">
           <SearchBar
             value={query}
             onChange={setQuery}
@@ -95,7 +97,7 @@ export default function HomePage({ stats, onSearch }) {
       </section>
 
       {/* Summary metrics row */}
-      <section className="mx-auto max-w-[1120px] px-4 pb-20 sm:px-6">
+      <section className="khoj-container pb-20">
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           {statCards.map((card) => {
             const Icon = card.icon;
