@@ -73,11 +73,16 @@ const startAll = performance.now();
 
 for (const tc of testCases) {
   const res = engine.search(tc.query, { limit: 10 });
-  // Verify descending score order
+  // Verify strict relevance order (rankTier descending, then score descending)
   for (let i = 1; i < res.results.length; i++) {
+    const prev = res.results[i - 1];
+    const curr = res.results[i];
+    const okOrder =
+      prev.rankTier > curr.rankTier ||
+      (prev.rankTier === curr.rankTier && prev.score >= curr.score);
     assert(
-      res.results[i - 1].score >= res.results[i].score,
-      `Scores not sorted descending for "${tc.query}"`
+      okOrder,
+      `Results not sorted by relevance tier/score for "${tc.query}": [${prev.rankTier},${prev.score}] before [${curr.rankTier},${curr.score}]`
     );
   }
 

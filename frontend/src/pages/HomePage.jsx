@@ -54,11 +54,6 @@ export default function HomePage({ stats, onSearch }) {
             Find the right company,
             <br className="hidden sm:block" /> even with imperfect names.
           </h1>
-
-          <p className="mx-auto mt-3.5 max-w-2xl text-[15px] leading-relaxed text-slate-500 sm:text-base">
-            Khoj searches registered corporate records across spelling mistakes, swapped characters,
-            missing spaces, partial substrings, previous names, and CIN numbers.
-          </p>
         </div>
 
         {/* Search Pill aligned flush to shared container edges */}

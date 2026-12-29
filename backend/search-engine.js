@@ -334,9 +334,11 @@
     };
   }
 
-  function scoreAgainstTarget(query, target, isOldName) {
+  function scoreAgainstTarget(query, target, isOldName, tokenIDF) {
     if (!target) return null;
 
+    const qRawLower = query.raw.toLowerCase().replace(/\s+/g, ' ').trim();
+    const tRawLower = target.raw.toLowerCase().replace(/\s+/g, ' ').trim();
     const qNorm = query.norm;
     const qCore = query.core;
     const qComp = query.compact;
@@ -347,69 +349,142 @@
     const qCoreTokens = query.coreTokens;
     const qAllTokensAreCore = qCoreTokens.length > 0 && qCoreTokens.length === qTokens.length;
 
+    // Helper: average IDF distinctiveness of query tokens present in target
+    const computeIdfScore = (toks) => {
+      if (!tokenIDF || !toks || toks.length === 0) return 0;
+      let sum = 0;
+      for (const t of toks) {
+        sum += tokenIDF.get(t) ?? 0.9;
+      }
+      return sum / toks.length;
+    };
+
+    // Helper: detect if target contains a token starting with query (word-prefix) vs mid-word
+    const hasWordPrefix = qCore.length >= 2 && target.tokens.some(t => t.startsWith(qCore));
+    const isBrandPrefix = qCore.length >= 2 && target.coreTokens.length > 0 && target.coreTokens[0].startsWith(qCore);
+    const idfBoost = Math.round(computeIdfScore(qCoreTokens.length ? qCoreTokens : qTokens) * 1000) / 1000;
+
     let bestScore = 0;
+    let bestTier = 0;
     let bestKind = 'none';
     let bestDetail = '';
     let bestDist = 0;
+    let bestIsFullExact = 0;
+    let bestIsPrefix = hasWordPrefix ? 1 : 0;
+    let bestIdf = idfBoost;
 
-    const consider = (score, kind, detail, dist = 0) => {
-      if (score > bestScore) {
+    const consider = (score, tier, kind, detail, dist = 0, extra = {}) => {
+      if (score < 54) return;
+      const fullExact = extra.isFullExact ? 1 : 0;
+      const isPrefix = extra.isPrefix !== undefined ? (extra.isPrefix ? 1 : 0) : (hasWordPrefix ? 1 : 0);
+      const idf = extra.idf !== undefined ? extra.idf : idfBoost;
+
+      const isBetter =
+        tier > bestTier ||
+        (tier === bestTier && score > bestScore) ||
+        (tier === bestTier && score === bestScore && fullExact > bestIsFullExact) ||
+        (tier === bestTier && score === bestScore && fullExact === bestIsFullExact && isPrefix > bestIsPrefix);
+
+      if (isBetter) {
         bestScore = score;
+        bestTier = tier;
         bestKind = kind;
         bestDetail = detail;
         bestDist = dist;
+        bestIsFullExact = fullExact;
+        bestIsPrefix = isPrefix;
+        bestIdf = idf;
       }
     };
 
-    // 1. Exact full normalized name match
-    if (qNorm && qNorm === target.norm) {
-      consider(isOldName ? 96.5 : 100, isOldName ? 'previous_name_exact' : 'exact', isOldName ? `Matches previous name "${target.raw}"` : 'Exact registered name match', 0);
+    // 1. Exact RAW match (tier 10 for current name, tier 9 for exact previous name)
+    if (qRawLower && qRawLower === tRawLower) {
+      consider(
+        isOldName ? 98.0 : 100,
+        isOldName ? 9 : 10,
+        isOldName ? 'previous_name_exact' : 'exact',
+        isOldName ? `Matches previous name "${target.raw}"` : 'Exact registered name match',
+        0,
+        { isFullExact: true, isPrefix: true }
+      );
     }
 
-    // 2. Exact core name match (user omitted Private Limited / Limited)
+    // 2. Exact full NORMALIZED name match (tier 8 for current, tier 9 for previous exact)
+    if (qNorm && qNorm === target.norm) {
+      consider(
+        isOldName ? 97.5 : 96.5,
+        isOldName ? 9 : 8,
+        isOldName ? 'previous_name_exact' : 'exact',
+        isOldName ? `Matches previous name "${target.raw}"` : 'Exact normalized name match',
+        0,
+        { isFullExact: qRawLower === tRawLower, isPrefix: true }
+      );
+    }
+
+    // 3. Exact core name match (user omitted Private Limited / Limited)
     if (qCore && qCore === target.core) {
       const sameForm = qAllTokensAreCore || qNorm === target.norm;
-      const sc = isOldName ? (sameForm ? 95.0 : 93.0) : (sameForm ? 97.5 : 95.0);
-      consider(sc, isOldName ? 'previous_name_exact' : 'exact', isOldName ? `Matches previous name "${target.raw}"` : 'Exact core name match', 0);
+      const sc = isOldName ? (sameForm ? 97.0 : 96.8) : (sameForm ? 95.5 : 94.0);
+      consider(
+        sc,
+        isOldName ? 9 : 8,
+        isOldName ? 'previous_name_exact' : 'exact',
+        isOldName ? `Matches previous name "${target.raw}"` : 'Exact core name match',
+        0,
+        { isFullExact: sameForm && qNorm === target.norm, isPrefix: true }
+      );
     }
 
-    // 3. Exact acronym / abbreviation match (e.g. "QAIPL", "CTPL", "MLPL")
+    // 4. Exact acronym / abbreviation match (e.g. "QAIPL", "CTPL", "MLPL")
     if (qComp.length >= 2 && (qComp === target.acronym || qComp === target.coreAcronym)) {
-      consider(isOldName ? 84 : 88, 'abbreviation', `Acronym match (${qComp.toUpperCase()})`, 0);
+      consider(isOldName ? 84 : 88, 7, 'abbreviation', `Acronym match (${qComp.toUpperCase()})`, 0, { isPrefix: true });
     }
 
-    // 4. Compact (spaceless) exact match -> handles incorrect spacing ("bluepeakinfra", "blue peak")
+    // 5. Compact (spaceless) exact match -> handles incorrect spacing ("bluepeakinfra", "blue peak")
     if (qComp.length >= 3) {
       if (qComp === target.compact || (qCoreComp.length >= 3 && qCoreComp === target.coreCompact)) {
-        const sc = isOldName ? 92.5 : 95.5;
-        consider(sc, 'spacing', 'Matched ignoring spaces', 0);
+        const sc = isOldName ? 93.0 : 96.0;
+        consider(sc, 7, 'spacing', 'Matched ignoring spaces', 0, { isPrefix: true });
       } else if (qCollapsed.length >= 3 && (qCollapsed === target.collapsed || (qCoreCollapsed.length >= 3 && qCoreCollapsed === target.coreCollapsed))) {
-        consider(isOldName ? 88.5 : 91.5, 'fuzzy', 'Matched with repeated letters & spacing normalized', 1);
+        consider(isOldName ? 89.0 : 92.0, 6, 'fuzzy', 'Matched with repeated letters & spacing normalized', 1, { isPrefix: true });
       }
     }
 
-    // 5. Full-string / core-string prefix & substring match (matches anywhere inside the name!)
+    // 6. Full-string / core-string prefix & substring match
+    //    Word-prefix (especially brand word prefix!) ranks strictly above mid-word substrings
     if (qCore.length >= 2) {
+      const isShortFragment = qCore.length <= 2;
       if (target.core.startsWith(qCore) || target.norm.startsWith(qNorm)) {
         const cov = Math.min(1, qCore.length / Math.max(1, target.core.length));
-        const sc = (isOldName ? 82 : 86) + 10 * cov;
-        consider(sc, isOldName ? 'previous_name' : 'partial', `Starts with "${qCore}"`, 0);
+        const sc = (isOldName ? 83 : 87) + 9 * cov + (isBrandPrefix ? 1.5 : 0);
+        const tier = isShortFragment ? 2 : 4;
+        consider(sc, tier, isOldName ? 'previous_name' : 'partial', `Starts with "${qCore}"`, 0, { isPrefix: true });
+      } else if (hasWordPrefix) {
+        const cov = Math.min(1, qCore.length / Math.max(1, target.core.length));
+        const exactTok = target.coreTokens.includes(qCore);
+        const tokIdf = tokenIDF ? (tokenIDF.get(qCore) ?? 0.9) : 0.9;
+        // Brand/distinctive token match ranks above generic words like "india", "steels", "limited"
+        const sc = (isOldName ? 79 : 83) + 7 * cov + (exactTok ? 3 : 0) + tokIdf * 3;
+        const tier = isShortFragment ? 2 : (exactTok && tokIdf >= 0.55 ? 4 : 3);
+        consider(sc, tier, isOldName ? 'previous_name' : 'partial', `Matches word starting with "${qCore}"`, 0, { isPrefix: true, idf: tokIdf });
       } else if (target.core.includes(qCore) || target.norm.includes(qNorm)) {
         const cov = Math.min(1, qCore.length / Math.max(1, target.core.length));
-        const sc = (isOldName ? 79 : 83) + 11 * cov;
-        consider(sc, isOldName ? 'previous_name' : 'substring', `Contains "${qCore}"`, 0);
+        const sc = (isOldName ? 76 : 80) + 10 * cov;
+        const tier = isShortFragment ? 2 : 3;
+        consider(sc, tier, isOldName ? 'previous_name' : 'substring', `Contains "${qCore}"`, 0, { isPrefix: false });
       }
     }
 
-    // 6. Compact substring match (catches "peakinfra", "tech", "brookesteels" even with missing/wrong spaces!)
+    // 7. Compact substring match (catches "peakinfra", "brookesteels" even with missing/wrong spaces!)
     if (qCoreComp.length >= 3 && target.coreCompact.includes(qCoreComp)) {
       const cov = Math.min(1, qCoreComp.length / Math.max(1, target.coreCompact.length));
-      const sc = (isOldName ? 78 : 82) + 12 * cov;
+      const sc = (isOldName ? 75 : 79) + 12 * cov;
       const kind = isOldName ? 'previous_name' : (qCoreComp.length === target.coreCompact.length ? 'spacing' : 'substring');
-      consider(sc, kind, `Substring match ignoring spaces ("${query.raw.trim()}")`, 0);
+      const tier = qCoreComp.length === target.coreCompact.length ? 7 : 3;
+      consider(sc, tier, kind, `Substring match ignoring spaces ("${query.raw.trim()}")`, 0, { isPrefix: target.coreCompact.startsWith(qCoreComp) });
     }
 
-    // 7. Token-level & word-order-independent matching
+    // 8. Token-level & word-order-independent matching
     //    Use qCoreTokens when available so "Pvt Ltd" doesn't dominate similarity
     const activeQTokens = qCoreTokens.length > 0 ? qCoreTokens : qTokens;
     const activeTTokens = qCoreTokens.length > 0 ? target.coreTokens : target.tokens;
@@ -417,6 +492,8 @@
     if (activeQTokens.length > 0 && activeTTokens.length > 0) {
       const usedTargets = new Set();
       let totalScore = 0;
+      let weightedSum = 0;
+      let weightTotal = 0;
       let exactCount = 0;
       let fuzzyCount = 0;
       let substringCount = 0;
@@ -425,6 +502,7 @@
       let totalDist = 0;
       const matchedPositions = [];
       let matchedAny = false;
+      let matchedBrandExact = false;
 
       for (const qt of activeQTokens) {
         let bestPair = { score: 0, kind: 'none', dist: Infinity };
@@ -439,11 +517,18 @@
           }
         }
 
+        const w = tokenIDF ? (tokenIDF.get(qt) ?? 0.9) : 0.9;
+        weightTotal += w;
+
         if (bestIdx !== -1 && bestPair.score >= 0.52) {
           usedTargets.add(bestIdx);
           totalScore += bestPair.score;
+          weightedSum += bestPair.score * w;
           matchedPositions.push(bestIdx);
           matchedAny = true;
+          if (bestIdx === 0 && (bestPair.kind === 'exact' || bestPair.kind === 'partial')) {
+            matchedBrandExact = true;
+          }
           if (bestPair.kind === 'exact') exactCount++;
           else if (bestPair.kind === 'abbreviation') abbrevCount++;
           else if (bestPair.kind === 'partial') partialCount++;
@@ -462,7 +547,7 @@
 
         // Require meaningful token coverage for multi-word queries
         if (activeQTokens.length === 1 || queryCoverage >= 0.5) {
-          const avgTokenScore = totalScore / activeQTokens.length;
+          const avgTokenScore = weightTotal > 0 ? weightedSum / weightTotal : (totalScore / activeQTokens.length);
 
           // Detect if word order differs from target order
           let outOfOrder = false;
@@ -473,13 +558,12 @@
             }
           }
 
-          // Combine token quality + coverage
           let combined =
-            avgTokenScore * 0.78 +
+            avgTokenScore * 0.76 +
             targetCoverage * 0.14 +
-            queryCoverage * 0.08;
+            queryCoverage * 0.10;
 
-          // Small bonus if legal suffix also matches when user supplied one
+          // Legal suffix alignment bonus/penalty when supplied
           if (qTokens.length > qCoreTokens.length) {
             const qIsPvt = qNorm.includes('private limited');
             const tIsPvt = target.norm.includes('private limited');
@@ -487,47 +571,74 @@
             else combined -= 0.03;
           }
 
-          let score = Math.min(96, combined * 96);
-          if (isOldName) score -= 3.0;
-
-          // Slight penalty for out-of-order so exact order ranks slightly higher
-          if (outOfOrder) score -= 1.5;
+          let score = Math.min(96.5, combined * 96.5);
+          if (isOldName && exactCount < activeQTokens.length) score -= 2.0;
+          if (outOfOrder) score -= 1.0;
 
           let kind = isOldName ? 'previous_name' : 'fuzzy';
+          let tier = 2;
           let detail = '';
 
+          const isAllCoreMatched = matchedCount === activeTTokens.length && matchedCount === activeQTokens.length;
+
           if (isOldName) {
-            kind = exactCount === activeQTokens.length && !outOfOrder ? 'previous_name_exact' : 'previous_name';
+            if (exactCount === activeQTokens.length && isAllCoreMatched && !outOfOrder) {
+              kind = 'previous_name_exact';
+              tier = 9;
+            } else if (exactCount === activeQTokens.length && isAllCoreMatched && outOfOrder) {
+              kind = 'previous_name';
+              tier = 5;
+            } else if (fuzzyCount > 0 && isAllCoreMatched) {
+              kind = 'previous_name';
+              tier = 6;
+            } else {
+              kind = 'previous_name';
+              tier = matchedBrandExact ? 4 : 3;
+            }
             detail = fuzzyCount > 0
               ? `Approximate match on previous name (edit distance ${totalDist})`
               : `Matched previous name "${target.raw}"`;
-          } else if (outOfOrder && fuzzyCount === 0) {
+          } else if (outOfOrder && fuzzyCount === 0 && isAllCoreMatched) {
             kind = 'word_order';
+            tier = 5;
             detail = 'Matched words in different order';
           } else if (exactCount === activeQTokens.length) {
-            kind = targetCoverage >= 0.99 ? 'exact' : 'partial';
-            detail = targetCoverage >= 0.99 ? 'Matched all core words' : `Matched ${matchedCount}/${activeTTokens.length} words`;
+            if (targetCoverage >= 0.99) {
+              kind = 'exact';
+              tier = outOfOrder ? 5 : 8;
+              detail = 'Matched all core words';
+            } else {
+              kind = 'partial';
+              tier = matchedBrandExact ? 4 : 3;
+              detail = `Matched ${matchedCount}/${activeTTokens.length} words`;
+            }
           } else if (abbrevCount > 0 && fuzzyCount === 0) {
             kind = 'abbreviation';
+            tier = 4;
             detail = 'Matched using abbreviation';
-          } else if (substringCount > 0 && fuzzyCount === 0) {
-            kind = 'substring';
-            detail = `Substring match inside name`;
           } else if (partialCount > 0 && fuzzyCount === 0) {
             kind = 'partial';
+            tier = matchedBrandExact ? 4 : 3;
             detail = 'Partial word match';
+          } else if (substringCount > 0 && fuzzyCount === 0) {
+            kind = 'substring';
+            tier = 3;
+            detail = 'Substring match inside name';
           } else {
             kind = 'fuzzy';
+            tier = isAllCoreMatched && totalDist <= 2 && avgTokenScore >= 0.78 ? 6 : 2;
             detail = totalDist > 0 ? `Approximate match (edit distance ${totalDist})` : 'Approximate match';
           }
 
-          consider(score, kind, detail, totalDist);
+          consider(score, tier, kind, detail, totalDist, {
+            isPrefix: partialCount > 0 || matchedBrandExact || exactCount > 0,
+            idf: idfBoost,
+          });
         }
       }
     }
 
-    // 8. Full compact string fuzzy match (catches merged words WITH typos or swapped chars!
-    //    e.g., "bluepeakinfa", "infratehc", "manthanlogisitcs", "everlinefods")
+    // 9. Full compact string fuzzy match (merged words WITH typos or swapped chars)
     if (qCoreComp.length >= 4) {
       const fullSim = osaSimilarity(qCoreComp, target.coreCompact);
       const colSim = osaSimilarity(qCoreCollapsed, target.coreCollapsed);
@@ -538,15 +649,18 @@
       );
       if (bestFullSim >= 0.65) {
         const sc = (isOldName ? 84 : 89) * bestFullSim + (bestFullSim > 0.85 ? 4 : 0);
+        const tier = bestFullSim >= 0.78 ? 6 : 2;
         consider(
           sc,
+          tier,
           isOldName ? 'previous_name' : 'fuzzy',
           isOldName ? `Approximate match on previous name (edit distance ${fullDist})` : `Approximate match (edit distance ${fullDist})`,
-          fullDist
+          fullDist,
+          { isPrefix: true }
         );
       }
 
-      // Fuzzy substring on compact string (e.g., "infratehc" inside "abcinfratechsolutions", "lotusfeild" inside "lotusfieldchemicals")
+      // Fuzzy substring on compact string
       if (qCoreComp.length >= 4 && target.coreCompact.length >= qCoreComp.length) {
         const sub = bestSubstringMatch(qCoreComp, target.coreCompact);
         const subAllowed = qCoreComp.length <= 5 ? 1 : (qCoreComp.length <= 9 ? 2 : 3);
@@ -555,11 +669,13 @@
           const sc = (isOldName ? 68 : 72) + 18 * sub.sim * (0.55 + 0.45 * cov);
           consider(
             sc,
+            sub.exact ? 3 : 2,
             isOldName ? 'previous_name' : (sub.exact ? 'substring' : 'fuzzy'),
             sub.exact
               ? `Contains "${query.raw.trim()}"`
               : `Fuzzy substring match (edit distance ${sub.dist})`,
-            sub.dist
+            sub.dist,
+            { isPrefix: sub.start === 0 }
           );
         }
       }
@@ -569,6 +685,10 @@
 
     return {
       score: Math.round(Math.min(100, bestScore) * 10) / 10,
+      rankTier: bestTier,
+      isFullExact: bestIsFullExact,
+      isPrefix: bestIsPrefix,
+      idfWeight: bestIdf,
       kind: bestKind,
       detail: bestDetail,
       dist: bestDist,
@@ -582,6 +702,10 @@
     if (queryCIN === targetCIN) {
       return {
         score: 100,
+        rankTier: 10,
+        isFullExact: 1,
+        isPrefix: 1,
+        idfWeight: 1,
         kind: 'company_number_exact',
         detail: 'Exact company number (CIN) match',
         matchedText: targetCIN,
@@ -597,6 +721,10 @@
       const score = Math.min(98, 76 + 20 * cov + startBonus + endBonus);
       return {
         score: Math.round(score * 10) / 10,
+        rankTier: 6,
+        isFullExact: 0,
+        isPrefix: idx === 0 ? 1 : 0,
+        idfWeight: 1,
         kind: 'company_number_partial',
         detail: `Company number contains "${queryCIN}"`,
         matchedText: targetCIN,
@@ -677,6 +805,29 @@
           oldTargets,
         };
       });
+
+      // Compute normalized IDF token weights dynamically from the loaded dataset
+      // Rare brand words score close to 1.0; generic words (limited, private, india, steels) score lower.
+      const docFreq = new Map();
+      for (const entry of this.index) {
+        const seen = new Set();
+        if (entry.nameTarget) {
+          for (const t of entry.nameTarget.tokens) seen.add(t);
+        }
+        for (const ot of entry.oldTargets) {
+          for (const t of ot.tokens) seen.add(t);
+        }
+        for (const t of seen) {
+          docFreq.set(t, (docFreq.get(t) || 0) + 1);
+        }
+      }
+      const totalDocs = Math.max(1, this.index.length);
+      const maxLog = Math.log(totalDocs + 1);
+      this.tokenIDF = new Map();
+      for (const [t, df] of docFreq.entries()) {
+        const idf = Math.max(0.05, Math.min(1, Math.log((totalDocs + 1) / (df + 0.5)) / maxLog));
+        this.tokenIDF.set(t, idf);
+      }
     }
 
     analyzeQuery(rawQuery) {
@@ -729,27 +880,30 @@
         if (state !== 'ALL' && c.state !== state) continue;
 
         let best = null;
+        const pickBest = (candidate) => {
+          if (!candidate) return;
+          if (!best) {
+            best = candidate;
+            return;
+          }
+          if (candidate.rankTier > best.rankTier) {
+            best = candidate;
+          } else if (candidate.rankTier === best.rankTier && candidate.score > best.score) {
+            best = candidate;
+          }
+        };
 
         // Check CIN / company number
         if (query.cinQuery.length >= 2) {
-          const cinHit = scoreCIN(query.cinQuery, entry.cinNorm);
-          if (cinHit && (!best || cinHit.score > best.score)) {
-            best = cinHit;
-          }
+          pickBest(scoreCIN(query.cinQuery, entry.cinNorm));
         }
 
         // Check current name
-        const nameHit = scoreAgainstTarget(query, entry.nameTarget, false);
-        if (nameHit && (!best || nameHit.score > best.score)) {
-          best = nameHit;
-        }
+        pickBest(scoreAgainstTarget(query, entry.nameTarget, false, this.tokenIDF));
 
         // Check previous / old names
         for (const oldT of entry.oldTargets) {
-          const oldHit = scoreAgainstTarget(query, oldT, true);
-          if (oldHit && (!best || oldHit.score > best.score)) {
-            best = oldHit;
-          }
+          pickBest(scoreAgainstTarget(query, oldT, true, this.tokenIDF));
         }
 
         if (!best || best.score < minScore) continue;
@@ -761,6 +915,10 @@
         results.push({
           company: c,
           score: best.score,
+          rankTier: best.rankTier,
+          isFullExact: best.isFullExact,
+          isPrefix: best.isPrefix,
+          idfWeight: best.idfWeight,
           matchType: best.kind,
           matchLabel: MATCH_LABELS[best.kind] || 'Approximate match',
           matchedField: best.matchedField,
@@ -770,13 +928,23 @@
         });
       }
 
-      // Sort: highest score first, then exact before previous, then Active status, then name, then CIN
+      // Deterministic 9-tier relevance ranking + tie-breakers:
+      // 1. rankTier (exact current > exact previous > normalized > compact > strong fuzzy > word-order > distinctive token > substring > broad fragment)
+      // 2. score descending
+      // 3. full exact match with legal suffix before core-only match
+      // 4. word-prefix match before mid-word substring
+      // 5. IDF distinctiveness (brand words before generic sector/qualifier words like india/steels/limited)
+      // 6. shorter registered name first
+      // 7. Active status preferred
+      // 8. alphabetical by name, then CIN (100% deterministic)
       results.sort((a, b) => {
+        if (b.rankTier !== a.rankTier) return b.rankTier - a.rankTier;
         if (b.score !== a.score) return b.score - a.score;
-        const fieldOrder = { company_number: 3, name: 2, old_name: 1 };
-        const fa = fieldOrder[a.matchedField] || 0;
-        const fb = fieldOrder[b.matchedField] || 0;
-        if (fb !== fa) return fb - fa;
+        if (b.isFullExact !== a.isFullExact) return b.isFullExact - a.isFullExact;
+        if (b.isPrefix !== a.isPrefix) return b.isPrefix - a.isPrefix;
+        if (b.idfWeight !== a.idfWeight) return b.idfWeight - a.idfWeight;
+        const lenDiff = a.company.name.length - b.company.name.length;
+        if (lenDiff !== 0) return lenDiff;
         const sa = STATUS_RANK[a.company.status] || 0;
         const sb = STATUS_RANK[b.company.status] || 0;
         if (sb !== sa) return sb - sa;
