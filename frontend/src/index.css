@@ -10,18 +10,25 @@
 }
 
 @layer base {
-  html,
-  body,
-  #root {
-    min-height: 100%;
+  html {
+    scrollbar-gutter: stable;
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
+    overflow-x: clip;
     font-family: var(--font-sans);
     background-color: #ffffff;
     color: #0f172a;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
   }
 
   ::selection {
@@ -51,6 +58,11 @@
   }
 }
 
+.wrap-anywhere {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .shadow-card {
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
@@ -63,7 +75,7 @@
   box-shadow: 0 10px 30px rgba(15, 23, 42, 0.07);
 }
 
-/* Native select with clean single-arrow styling inside the unified search pill */
+/* Uniform native select styling across Safari, Chrome, Edge (single Lucide chevron) */
 .khoj-field-select {
   -webkit-appearance: none !important;
   -moz-appearance: none !important;

@@ -107,7 +107,7 @@ export default function App() {
   );
 
   return (
-    <div className="flex min-h-screen flex-col bg-white text-slate-900">
+    <div className="flex min-h-dvh flex-col bg-white text-slate-900">
       <Navbar
         activePage={route.page === 'details' ? 'search' : route.page}
         onNavigate={navigate}

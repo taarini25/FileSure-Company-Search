@@ -6,9 +6,16 @@
 const API_BASE = '/api';
 
 async function requestJSON(path) {
-  const response = await fetch(`${API_BASE}${path}`, {
-    headers: { Accept: 'application/json' },
-  });
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      headers: { Accept: 'application/json' },
+    });
+  } catch {
+    const err = new Error('Unable to load company. Please check your connection.');
+    err.isNetworkError = true;
+    throw err;
+  }
 
   if (!response.ok) {
     let message = `Request failed (${response.status})`;
@@ -18,7 +25,9 @@ async function requestJSON(path) {
     } catch {
       // Keep default error message
     }
-    throw new Error(message);
+    const err = new Error(message);
+    err.status = response.status;
+    throw err;
   }
 
   return response.json();
